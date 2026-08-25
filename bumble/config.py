@@ -49,6 +49,11 @@ def load():
         cfg[k] = float(cfg[k])
     for k in ("max_steps", "timeout"):
         cfg[k] = int(cfg[k])
+    # tolerate a base_url typed without a scheme: openrouter.ai/... -> https://openrouter.ai/...
+    url = cfg["base_url"].strip()
+    if url and not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    cfg["base_url"] = url.rstrip("/")
     return cfg
 
 
