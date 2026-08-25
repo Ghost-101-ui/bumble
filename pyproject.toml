@@ -1,0 +1,13 @@
+[project]
+name = "bumble"
+version = "0.1.0"
+description = "🐝 Bumble — an AI copilot for Termux/Android. Termux, but you can just ask."
+requires-python = ">=3.9"
+dependencies = []                 # stdlib only — stays light on 4 GB devices (vision §16, §17)
+
+[project.scripts]
+bumble = "bumble.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
