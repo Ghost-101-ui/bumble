@@ -39,7 +39,7 @@ def clipboard_get():
     risk=CONFIRM, category="android", probe=needs("termux-clipboard-set"),
 )
 def clipboard_set(text):
-    return shell.run(f"printf %s {shell_quote(text)} | termux-clipboard-set") or "Clipboard set."
+    return shell.run(f"printf %s {shell.quote(text)} | termux-clipboard-set") or "Clipboard set."
 
 
 @capability(
@@ -49,12 +49,8 @@ def clipboard_set(text):
     probe=needs("termux-notification"),
 )
 def notification(title, content=""):
-    cmd = f"termux-notification --title {shell_quote(title)}"
+    cmd = f"termux-notification --title {shell.quote(title)}"
     if content:
-        cmd += f" --content {shell_quote(content)}"
+        cmd += f" --content {shell.quote(content)}"
     shell.run(cmd)
     return "Notification posted."
-
-
-def shell_quote(s):
-    return "'" + s.replace("'", "'\\''") + "'"

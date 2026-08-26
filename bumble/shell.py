@@ -20,3 +20,8 @@ def run(command, timeout=60):
     if p.returncode != 0:
         out = f"[exit {p.returncode}] " + out
     return out or "(no output)"
+
+
+def quote(s):
+    """POSIX single-quote a string so it's safe to interpolate into a command."""
+    return "'" + str(s).replace("'", "'\\''") + "'"

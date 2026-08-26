@@ -73,6 +73,45 @@ def ports():
     return "Neither ss nor netstat is available."
 
 
+@capability(
+    "security.traceroute", "Trace the network path (hops) to a host.",
+    params={"target": {"type": "string"}}, required=["target"],
+    risk=SAFE, category="security", probe=needs("traceroute"),
+)
+def traceroute(target):
+    return shell.run(f"traceroute {_safe_host(target)}", timeout=60)
+
+
+@capability(
+    "security.whois", "WHOIS registration info for a domain or IP.",
+    params={"target": {"type": "string"}}, required=["target"],
+    risk=SAFE, category="security", probe=needs("whois"),
+)
+def whois(target):
+    return shell.run(f"whois {_safe_host(target)}", timeout=30)
+
+
+@capability(
+    "security.capture",
+    "Capture a few packets on an interface with tcpdump. Usually needs root "
+    "or monitor-capable hardware; will error otherwise.",
+    params={"iface": {"type": "string"}, "count": {"type": "integer", "description": "default 20"}},
+    required=["iface"], risk=CONFIRM, category="security", probe=needs("tcpdump"),
+)
+def capture(iface, count=20):
+    return shell.run(f"tcpdump -i {_safe_host(iface)} -c {int(count)} -nn", timeout=60)
+
+
+@capability(
+    "security.nuclei",
+    "Run nuclei vulnerability templates against an authorized target URL.",
+    params={"url": {"type": "string"}}, required=["url"],
+    risk=CONFIRM, category="security", probe=needs("nuclei"),
+)
+def nuclei(url):
+    return shell.run(f"nuclei -silent -u {_safe_host(url)}", timeout=600)
+
+
 def _tls_info(url):
     if not url.startswith("https://"):
         return "  TLS: n/a (not https)"

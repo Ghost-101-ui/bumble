@@ -10,7 +10,8 @@ import shutil
 from . import permissions, registry
 
 CHECK, MISS = "✓", "○"
-_CAT_ORDER = ["system", "terminal", "files", "network", "device", "android", "security"]
+_CAT_ORDER = ["system", "terminal", "files", "network", "web", "device",
+              "android", "hardware", "packages", "remote", "security"]
 _RISK_MARK = {permissions.SAFE: "", permissions.CONFIRM: " ⚠", permissions.BLOCK: " ⛔"}
 
 

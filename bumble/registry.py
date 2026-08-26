@@ -92,5 +92,6 @@ def load_all():
     """Import the capability modules so their @capability calls run."""
     from .capabilities import (  # noqa: F401
         terminal, filesystem, network, device, android, security,
+        web, remote, hardware, packages,
     )
     return REGISTRY

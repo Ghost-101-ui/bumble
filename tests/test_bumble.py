@@ -3,6 +3,7 @@ import json
 import bumble.registry as registry
 import bumble.permissions as permissions
 from bumble import agent, config
+from bumble.capabilities import web
 
 
 def test_all_capabilities_import_and_register():
@@ -10,7 +11,9 @@ def test_all_capabilities_import_and_register():
     names = set(registry.REGISTRY)
     # one representative per §27 branch must be present
     for expected in ("terminal.execute", "filesystem.search", "network.ping",
-                     "device.info", "android.battery", "security.web"):
+                     "device.info", "android.battery", "security.web",
+                     "web.search", "web.fetch", "remote.exec", "hardware.usb",
+                     "packages.install", "security.traceroute"):
         assert expected in names, f"missing capability {expected}"
 
 
@@ -70,11 +73,43 @@ def test_agent_refuses_declined_confirm():
         permissions.prompt = original
 
 
+def test_ddg_parser_extracts_and_decodes():
+    html = (
+        '<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2F'
+        'example.com%2Fpage&amp;rut=x">Example Title</a>'
+        '<a class="result__snippet">A snippet about example.</a>'
+    )
+    results = web._parse_ddg(html)
+    assert results[0]["title"] == "Example Title"
+    assert results[0]["url"] == "https://example.com/page"     # uddg decoded
+    assert results[0]["snippet"] == "A snippet about example."
+
+
+def test_readable_strips_tags_and_scripts():
+    text = web._readable("<p>Hello <b>world</b></p><script>evil()</script>")
+    assert "world" in text
+    assert "evil" not in text          # script contents dropped
+
+
+def test_instant_answer_fallback_parses():
+    data = {"Heading": "Python", "AbstractText": "A programming language.",
+            "AbstractURL": "https://python.org",
+            "RelatedTopics": [{"FirstURL": "https://x.org", "Text": "Xyz - a thing"},
+                              {"Name": "cat", "Topics": [
+                                  {"FirstURL": "https://y.org", "Text": "Nested topic"}]}]}
+    out = web._parse_instant(data)
+    assert out[0]["snippet"] == "A programming language."          # abstract first
+    assert any(r["url"] == "https://y.org" for r in out)           # nested topic flattened
+
+
 if __name__ == "__main__":
     test_all_capabilities_import_and_register()
     test_tool_schemas_are_wellformed()
     test_fn_name_roundtrip()
     test_agent_runs_safe_capability()
     test_agent_refuses_declined_confirm()
+    test_ddg_parser_extracts_and_decodes()
+    test_readable_strips_tags_and_scripts()
+    test_instant_answer_fallback_parses()
     permissions.demo()
     print("test_bumble OK")
