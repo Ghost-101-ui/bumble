@@ -2,7 +2,7 @@ import json
 
 import bumble.registry as registry
 import bumble.permissions as permissions
-from bumble import agent, config
+from bumble import agent, config, llm
 from bumble.capabilities import web
 
 
@@ -42,21 +42,25 @@ def _mock_llm(scripted):
 
 def test_agent_runs_safe_capability():
     registry.load_all()
+    orig = llm.complete
     agent.llm.complete = _mock_llm([
         {"role": "assistant", "content": None, "tool_calls": [
             {"id": "c1", "type": "function",
              "function": {"name": "filesystem__list", "arguments": json.dumps({"path": "."})}}]},
         {"role": "assistant", "content": "That's your folder."},
     ])
-    a = agent.Agent(config.load(), mode=agent.EXPERT, auto_yes=True)
-    a.turn("list the current directory")
-    tool_msgs = [m for m in a.messages if m.get("role") == "tool"]
-    assert tool_msgs and "bumble" in tool_msgs[0]["content"]
+    try:
+        a = agent.Agent(config.load(), mode=agent.EXPERT, auto_yes=True)
+        a.turn("list the current directory")
+        tool_msgs = [m for m in a.messages if m.get("role") == "tool"]
+        assert tool_msgs and "bumble" in tool_msgs[0]["content"]
+    finally:
+        agent.llm.complete = orig
 
 
 def test_agent_refuses_declined_confirm():
     registry.load_all()
-    original = permissions.prompt
+    orig_complete, orig_prompt = llm.complete, permissions.prompt
     permissions.prompt = lambda action, reason, ask=None: False   # user cancels
     try:
         agent.llm.complete = _mock_llm([
@@ -70,7 +74,7 @@ def test_agent_refuses_declined_confirm():
         tm = [m for m in b.messages if m.get("role") == "tool"][0]["content"]
         assert "declined" in tm
     finally:
-        permissions.prompt = original
+        agent.llm.complete, permissions.prompt = orig_complete, orig_prompt
 
 
 def test_ddg_parser_extracts_and_decodes():
@@ -102,6 +106,34 @@ def test_instant_answer_fallback_parses():
     assert any(r["url"] == "https://y.org" for r in out)           # nested topic flattened
 
 
+def test_llm_retries_transient_then_succeeds():
+    cfg = {"api_key": "x", "model": "m", "temperature": 0, "base_url": "http://x"}
+    calls = {"n": 0}
+
+    def fake_post(_cfg, _data):
+        calls["n"] += 1
+        if calls["n"] == 1:            # first hit: Nvidia-style overload in a 200 body
+            return {"error": {"message": "Upstream error from Nvidia: "
+                              "Service temporarily overloaded", "code": 502}}
+        return {"choices": [{"message": {"role": "assistant", "content": "hi"}}]}
+
+    orig_post, orig_sleep = llm._post, llm.time.sleep
+    llm._post, llm.time.sleep = fake_post, lambda _s: None
+    try:
+        msg = llm.complete(cfg, [])
+        assert msg["content"] == "hi"
+        assert calls["n"] == 2                       # retried exactly once
+        # a non-transient error surfaces cleanly, no retry
+        llm._post = lambda _c, _d: {"error": {"message": "bad key", "code": 401}}
+        try:
+            llm.complete(cfg, [])
+            assert False, "should have raised"
+        except llm.LLMError as e:
+            assert "401" in str(e) and "bad key" in str(e)
+    finally:
+        llm._post, llm.time.sleep = orig_post, orig_sleep
+
+
 if __name__ == "__main__":
     test_all_capabilities_import_and_register()
     test_tool_schemas_are_wellformed()
@@ -111,5 +143,6 @@ if __name__ == "__main__":
     test_ddg_parser_extracts_and_decodes()
     test_readable_strips_tags_and_scripts()
     test_instant_answer_fallback_parses()
+    test_llm_retries_transient_then_succeeds()
     permissions.demo()
     print("test_bumble OK")
